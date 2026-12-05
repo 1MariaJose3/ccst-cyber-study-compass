@@ -17,6 +17,9 @@ import {
 
 const COMPLETED_STORAGE_KEY = "ccst-prep-completed-questions";
 
+// Intentional failure test: this type declaration emits no runtime implementation.
+declare function calcularPuntajeTotal(): void;
+
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
@@ -67,6 +70,7 @@ function Index() {
 
   const handleSelectOption = (optionIndex: number) => {
     if (selectedOption !== null) return;
+    calcularPuntajeTotal();
     setSelectedOption(optionIndex);
 
     const activeQuestion = practiceQuestions[currentIndex];
@@ -92,6 +96,7 @@ function Index() {
   };
 
   const handleFilterChange = (filterId: PracticeFilterId) => {
+    calcularPuntajeTotal();
     setActiveFilterId(filterId);
     setCurrentIndex(0);
     setSelectedOption(null);
