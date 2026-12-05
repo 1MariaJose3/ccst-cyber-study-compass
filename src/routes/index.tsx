@@ -1,11 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRight, BookOpen, ExternalLink, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Navbar } from "@/components/Navbar";
 import { DomainGrid } from "@/components/DomainGrid";
 import { MiniSimulator } from "@/components/MiniSimulator";
-import { EXAM_QUESTIONS, STUDY_RESOURCES } from "@/data/ccst-content";
+import { PracticeControls } from "@/components/PracticeControls";
+import {
+  EXAM_QUESTIONS,
+  STUDY_RESOURCES,
+  filterIdForDomain,
+  filterQuestions,
+  withCorrectAnswer,
+  type PracticeFilterId,
+} from "@/data/ccst-content";
 
 const COMPLETED_STORAGE_KEY = "ccst-prep-completed-questions";
 
@@ -35,6 +43,13 @@ function Index() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [completedQuestionIds, setCompletedQuestionIds] = useState<Set<string>>(() => new Set());
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeFilterId, setActiveFilterId] = useState<PracticeFilterId>("todos");
+
+  const practiceQuestions = useMemo(
+    () => filterQuestions(EXAM_QUESTIONS, { query: searchQuery, filterId: activeFilterId }),
+    [searchQuery, activeFilterId],
+  );
 
   useEffect(() => {
     try {
@@ -54,29 +69,44 @@ function Index() {
     if (selectedOption !== null) return;
     setSelectedOption(optionIndex);
 
-    const activeQuestion = EXAM_QUESTIONS[currentIndex];
-    if (activeQuestion && optionIndex === activeQuestion.correctIndex) {
-      setCompletedQuestionIds((prev) => {
-        if (prev.has(activeQuestion.id)) return prev;
-        const next = new Set(prev);
-        next.add(activeQuestion.id);
-        window.localStorage.setItem(COMPLETED_STORAGE_KEY, JSON.stringify(Array.from(next)));
-        return next;
-      });
-    }
+    const activeQuestion = practiceQuestions[currentIndex];
+    if (!activeQuestion) return;
+
+    setCompletedQuestionIds((prev) => {
+      const next = withCorrectAnswer(prev, activeQuestion, optionIndex);
+      window.localStorage.setItem(COMPLETED_STORAGE_KEY, JSON.stringify(Array.from(next)));
+      return next;
+    });
   };
 
   const handleNextQuestion = () => {
-    setCurrentIndex((prev) => (prev + 1) % EXAM_QUESTIONS.length);
+    const poolSize = Math.max(1, practiceQuestions.length);
+    setCurrentIndex((prev) => (prev + 1) % poolSize);
+    setSelectedOption(null);
+  };
+
+  const handleQueryChange = (value: string) => {
+    setSearchQuery(value);
+    setCurrentIndex(0);
+    setSelectedOption(null);
+  };
+
+  const handleFilterChange = (filterId: PracticeFilterId) => {
+    setActiveFilterId(filterId);
+    setCurrentIndex(0);
     setSelectedOption(null);
   };
 
   const handleSelectDomain = (domainId: number) => {
-    const questionIndex = EXAM_QUESTIONS.findIndex((q) => q.domainId === domainId);
-    if (questionIndex >= 0) {
-      setCurrentIndex(questionIndex);
-      setSelectedOption(null);
-    }
+    const nextFilterId = filterIdForDomain(domainId);
+    setActiveFilterId(nextFilterId);
+    setSearchQuery("");
+
+    const pool = filterQuestions(EXAM_QUESTIONS, { query: "", filterId: nextFilterId });
+    const questionIndex = pool.findIndex((question) => question.domainId === domainId);
+    setCurrentIndex(questionIndex >= 0 ? questionIndex : 0);
+    setSelectedOption(null);
+
     document.getElementById("simulador")?.scrollIntoView({ behavior: "smooth" });
   };
 
@@ -124,7 +154,17 @@ function Index() {
           onSelectDomain={handleSelectDomain}
         />
 
+        <PracticeControls
+          query={searchQuery}
+          onQueryChange={handleQueryChange}
+          activeFilterId={activeFilterId}
+          onFilterChange={handleFilterChange}
+          matchCount={practiceQuestions.length}
+          correctCount={completedQuestionIds.size}
+        />
+
         <MiniSimulator
+          questions={practiceQuestions}
           currentIndex={currentIndex}
           selectedOption={selectedOption}
           onSelectOption={handleSelectOption}
